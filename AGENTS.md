@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Compose the chat transcript, messages and composer from installed AI Elements primitives; this preserves accessible streaming-chat behavior.
+- Keep conversation state in an in-memory reducer only, with no thread routes or saved history; the selected chat mode is a single temporary session.
+- Stream AI responses from the same-origin `/api/chat` server route using the Gateway SDK, adapting native events into NDJSON; secrets and model prompts stay server-side.
+- Define brand styling and semantic colors centrally in `src/styles.css`; reusable tokens keep the interface consistent.
