@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { FoxAssistant } from "@/components/fox-assistant";
+import { getFreeModels } from "@/lib/models.functions";
 
 // The home route ships no og:image, so serve-time hosting can inject the
 // project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  loader: () => getFreeModels(),
   head: () => ({
     meta: [
       { title: "FoxAI · Tu compañero para aprender y crear" },
@@ -26,5 +28,5 @@ export const Route = createFileRoute("/")({
 
 // IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
-  return <FoxAssistant />;
+  return <FoxAssistant initialCatalog={Route.useLoaderData()} />;
 }

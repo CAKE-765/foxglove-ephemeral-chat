@@ -32,5 +32,7 @@ use the editor.
 ## Application architecture
 - Compose the chat transcript, messages and composer from installed AI Elements primitives; this preserves accessible streaming-chat behavior.
 - Keep conversation state in an in-memory reducer only, with no thread routes or saved history; the selected chat mode is a single temporary session.
-- Stream AI responses from the same-origin `/api/chat` server route using the Gateway SDK, adapting native events into NDJSON; secrets and model prompts stay server-side.
+- Stream AI responses from the same-origin `/api/chat` server route using the official OpenRouter SDK, adapting native events into NDJSON; secrets and model prompts stay server-side.
+- Fetch the live OpenRouter catalog through the official SDK and use the same free-model predicate for the selector and pre-inference validation; fail closed on catalog failures and prohibit paid routing or automatic model replacement.
+- Extract PDF attachment text locally with the edge-compatible unpdf library rather than OpenRouter paid parsing plugins; image attachments require a vision-capable free model.
 - Define brand styling and semantic colors centrally in `src/styles.css`; reusable tokens keep the interface consistent.

@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import type { ChatStatus, UIMessage } from "ai";
 import {
   ArrowRight,
@@ -19,6 +20,7 @@ import {
   Paperclip,
   PenLine,
   Plus,
+  RefreshCw,
   Settings2,
   ShieldCheck,
   Square,
@@ -64,6 +66,8 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { sessionReducer } from "@/lib/chat-session";
+import { PREFERRED_MODEL, type ModelCatalog } from "@/lib/free-models";
+import { getFreeModels } from "@/lib/models.functions";
 import foxAsset from "@/assets/fox-mascot.asset.json";
 
 const suggestions = [
@@ -154,7 +158,11 @@ type SpeechInstance = {
   onerror: (() => void) | null;
 };
 
-export function FoxAssistant() {
+export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog }) {
+  const [catalog, setCatalog] = useState(initialCatalog);
+  const [selectedModel, setSelectedModel] = useState(PREFERRED_MODEL);
+  const [refreshingModels, setRefreshingModels] = useState(false);
+  const fetchModels = useServerFn(getFreeModels);
   const [messages, dispatch] = useReducer(sessionReducer, []);
   const [input, setInput] = useState("");
   const [status, setStatus] = useState<ChatStatus>("ready");
@@ -168,6 +176,18 @@ export function FoxAssistant() {
   const abortRef = useRef<AbortController | null>(null);
   const speechRef = useRef<SpeechInstance | null>(null);
   const busy = status === "submitted" || status === "streaming";
+  const availableModel = catalog.models.find((model) => model.id === selectedModel);
+
+  async function refreshModels() {
+    setRefreshingModels(true);
+    try {
+      setCatalog(await fetchModels());
+    } catch {
+      setCatalog({ models: [], error: "No pude consultar OpenRouter. Inténtalo otra vez." });
+    } finally {
+      setRefreshingModels(false);
+    }
+  }
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -242,6 +262,21 @@ export function FoxAssistant() {
 
   async function sendMessage(message: PromptInputMessage) {
     if (busy || (!message.text.trim() && !message.files.length)) return;
+    if (!availableModel) {
+      setError(
+        "El modelo seleccionado no está disponible como gratuito. Actualiza el catálogo o elige otro modelo gratuito.",
+      );
+      throw new Error("Selected free model unavailable");
+    }
+    if (
+      !availableModel.supportsImages &&
+      message.files.some((file) => file.mediaType.startsWith("image/"))
+    ) {
+      setError(
+        "Baidu ERNIE acepta texto, no imágenes. Elige un modelo gratuito con visión para enviar tus imágenes.",
+      );
+      throw new Error("Selected model does not accept images");
+    }
     const user: UIMessage = {
       id: crypto.randomUUID(),
       role: "user",
@@ -264,6 +299,7 @@ export function FoxAssistant() {
         headers: { "Content-Type": "application/json" },
         signal: abort.signal,
         body: JSON.stringify({
+          model: selectedModel,
           style,
           messages: history.map((item) => ({
             role: item.role,
@@ -275,15 +311,28 @@ export function FoxAssistant() {
           })),
         }),
       });
-      if (!response.ok || !response.body)
-        throw new Error("FoxAI no pudo conectarse. Tu mensaje sigue aquí; intenta de nuevo.");
+      if (!response.ok) {
+        const failure: unknown = await response.json().catch(() => null);
+        throw new Error(
+          failure &&
+            typeof failure === "object" &&
+            "error" in failure &&
+            typeof failure.error === "string"
+            ? failure.error
+            : "FoxAI no pudo conectarse. Tu mensaje sigue aquí; intenta de nuevo.",
+        );
+      }
+      if (!response.body)
+        throw new Error("OpenRouter no devolvió una respuesta. Inténtalo de nuevo.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let completed = false;
       const processLine = (line: string) => {
         if (!line.trim()) return;
         const event: unknown = JSON.parse(line);
         if (!event || typeof event !== "object" || !("type" in event)) return;
+        if (event.type === "done") completed = true;
         if (event.type === "error" && "message" in event && typeof event.message === "string")
           throw new Error(event.message);
         if (event.type === "delta" && "text" in event && typeof event.text === "string") {
@@ -310,12 +359,24 @@ export function FoxAssistant() {
           break;
         }
       }
+      if (!completed)
+        throw new Error(
+          "La conexión se interrumpió. Se conserva lo recibido; puedes intentarlo de nuevo.",
+        );
       setStatus("ready");
     } catch (cause) {
       if (abort.signal.aborted) setStatus("ready");
       else {
-        setError(cause instanceof Error ? cause.message : "No pude completar la respuesta.");
+        setError(
+          cause instanceof TypeError || cause instanceof SyntaxError
+            ? "Falló la conexión con OpenRouter. Tu pregunta se conserva; comprueba tu conexión y vuelve a intentarlo."
+            : cause instanceof Error
+              ? cause.message
+              : "No pude completar la respuesta.",
+        );
         setStatus("error");
+        setInput((current) => current || message.text);
+        throw new Error("OpenRouter request failed");
       }
     } finally {
       abortRef.current = null;
@@ -556,6 +617,57 @@ export function FoxAssistant() {
             </Conversation>
           )}
           <div className="fox-composer-area">
+            <div className="mb-2 flex min-w-0 items-center gap-2">
+              <Select
+                value={selectedModel}
+                disabled={busy || refreshingModels}
+                onValueChange={(value) => {
+                  setSelectedModel(value);
+                  setError("");
+                  inputRef.current?.focus();
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Modelo gratuito de OpenRouter"
+                  className="h-8 min-w-0 max-w-full flex-1 border-0 bg-transparent text-xs shadow-none sm:max-w-sm [&>span]:truncate"
+                >
+                  <SelectValue placeholder="Selecciona un modelo gratuito">
+                    {availableModel?.name ?? "Baidu ERNIE · no disponible"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="max-w-[calc(100vw-32px)]">
+                  {catalog.models.map((model) => (
+                    <SelectItem key={model.id} value={model.id} className="text-xs">
+                      <span className="block max-w-[280px] truncate">
+                        {model.name}
+                        {model.supportsImages ? " · Visión" : ""}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Actualizar modelos gratuitos"
+                    disabled={refreshingModels || busy}
+                    onClick={refreshModels}
+                  >
+                    <RefreshCw className={refreshingModels ? "animate-spin" : ""} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Actualizar catálogo de OpenRouter</TooltipContent>
+              </Tooltip>
+              <span className="shrink-0 text-[10px] text-primary">:free · $0</span>
+            </div>
+            {(catalog.error || !availableModel) && (
+              <p role="status" className="mb-2 text-xs text-destructive">
+                {catalog.error ??
+                  "Baidu ERNIE no está disponible como gratuito. Elige otro modelo o actualiza el catálogo."}
+              </p>
+            )}
             {error && (
               <div
                 role="alert"
@@ -605,7 +717,7 @@ export function FoxAssistant() {
                 <PromptInputSubmit
                   className="fox-send"
                   status={status}
-                  disabled={!busy && !input.trim()}
+                  disabled={!busy && (!input.trim() || !availableModel || refreshingModels)}
                   aria-label={busy ? "Detener respuesta" : "Enviar mensaje"}
                   onStop={() => abortRef.current?.abort()}
                 >
