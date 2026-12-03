@@ -514,43 +514,45 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
             </Tooltip>
           </header>
           {messages.length === 0 ? (
-            <section className="fox-welcome">
-              <div className="fox-mascot-wrap">
-                <img
-                  src={foxAsset.url}
-                  alt="FoxAI, tu adorable compañero de color violeta"
-                  className="fox-mascot"
-                />
-                <span className="fox-hello">¡Hola, tú! ✨</span>
-              </div>
-              <h1>
-                ¡Hola! Soy <span>FoxAI</span> <span className="text-[27px]">🦊</span>
-              </h1>
-              <h2>¿En qué puedo ayudarte hoy?</h2>
-              <p className="fox-welcome-description">
-                Tu compañero inteligente para aprender, crear y resolver problemas.
-              </p>
-              <div className="fox-suggestions">
-                {suggestions.map((suggestion) => (
-                  <Button
-                    variant="outline"
-                    className="fox-suggestion"
-                    key={suggestion.tone}
-                    onClick={() => choosePrompt(suggestion.prompt)}
-                  >
-                    <span className={`fox-suggestion-icon ${suggestion.tone}`}>
-                      <suggestion.icon className="size-4" />
-                    </span>
-                    <strong>{suggestion.title}</strong>
-                    <small>{suggestion.subtitle}</small>
-                  </Button>
-                ))}
-              </div>
-              <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
-                Un mundo de posibilidades, una conversación a la vez{" "}
-                <Heart className="size-3 text-primary" />
-              </p>
-            </section>
+            <div className="fox-welcome-scroll">
+              <section className="fox-welcome">
+                <div className="fox-mascot-wrap">
+                  <img
+                    src={foxAsset.url}
+                    alt="FoxAI, tu adorable compañero de color violeta"
+                    className="fox-mascot"
+                  />
+                  <span className="fox-hello">¡Hola, tú! ✨</span>
+                </div>
+                <h1>
+                  ¡Hola! Soy <span>FoxAI</span> <span className="text-[27px]">🦊</span>
+                </h1>
+                <h2>¿En qué puedo ayudarte hoy?</h2>
+                <p className="fox-welcome-description">
+                  Tu compañero inteligente para aprender, crear y resolver problemas.
+                </p>
+                <div className="fox-suggestions">
+                  {suggestions.map((suggestion) => (
+                    <Button
+                      variant="outline"
+                      className="fox-suggestion"
+                      key={suggestion.tone}
+                      onClick={() => choosePrompt(suggestion.prompt)}
+                    >
+                      <span className={`fox-suggestion-icon ${suggestion.tone}`}>
+                        <suggestion.icon className="size-4" />
+                      </span>
+                      <strong>{suggestion.title}</strong>
+                      <small>{suggestion.subtitle}</small>
+                    </Button>
+                  ))}
+                </div>
+                <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+                  Un mundo de posibilidades, una conversación a la vez{" "}
+                  <Heart className="size-3 text-primary" />
+                </p>
+              </section>
+            </div>
           ) : (
             <Conversation className="fox-chat">
               <ConversationContent className="py-6 px-2">

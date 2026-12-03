@@ -36,3 +36,4 @@ use the editor.
 - Fetch the live OpenRouter catalog through the official SDK and use the same free-model predicate for the selector and pre-inference validation; fail closed on catalog failures and prohibit paid routing or automatic model replacement.
 - Extract PDF attachment text locally with the edge-compatible unpdf library rather than OpenRouter paid parsing plugins; image attachments require a vision-capable free model.
 - Define brand styling and semantic colors centrally in `src/styles.css`; reusable tokens keep the interface consistent.
+- Keep the app bounded to the viewport with independent scroll areas for the welcome screen, conversation and sidebar; short windows must not clip content above the screen or hide the composer.
