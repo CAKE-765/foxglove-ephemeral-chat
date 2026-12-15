@@ -9,17 +9,34 @@ export class PDFReadError extends Error {
   }
 }
 
-export async function extractPDFText(url: string, filename: string) {
+export async function extractPDFText(url: string) {
   try {
-    const { extractText, getDocumentProxy } = await import("unpdf");
+    const { getDocumentProxy, getResolvedPDFJS } = await import("unpdf");
+    if (!/^data:application\/pdf;base64,/i.test(url)) throw new PDFReadError();
     const encoded = url.split(",")[1];
     if (!encoded) throw new PDFReadError();
     const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-    const pdf = await getDocumentProxy(bytes, { maxImageSize: 1 });
+    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new PDFReadError();
+    const pdf = await getDocumentProxy(bytes, { stopAtErrors: true, verbosity: 0 });
     try {
-      const { text } = await extractText(pdf, { mergePages: true });
-      if (!text.trim()) throw new PDFReadError();
-      return { type: "text" as const, text: `Documento adjunto (${filename}):\n${text}` };
+      const { OPS } = await getResolvedPDFJS();
+      const imageOps = new Set(
+        Object.entries(OPS)
+          .filter(([name]) => /image/i.test(name))
+          .map(([, value]) => value),
+      );
+      const pages: string[] = [];
+      for (let index = 1; index <= pdf.numPages; index++) {
+        const page = await pdf.getPage(index);
+        const operators = await page.getOperatorList();
+        if (operators.fnArray.some((op) => imageOps.has(op))) throw new PDFReadError();
+        const textContent = await page.getTextContent();
+        const text = textContent.items.map((item) => ("str" in item ? item.str : "")).join(" ");
+        if (!text.trim() || /\uFFFD/.test(text)) throw new PDFReadError();
+        pages.push(text);
+      }
+      if (!pages.length) throw new PDFReadError();
+      return { type: "text" as const, text: pages.join("\n\n") };
     } finally {
       await pdf.cleanup();
     }

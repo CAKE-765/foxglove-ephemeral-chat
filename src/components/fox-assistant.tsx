@@ -68,6 +68,7 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { sessionReducer } from "@/lib/chat-session";
 import { PREFERRED_MODEL, type ModelCatalog } from "@/lib/free-models";
 import { getFreeModels } from "@/lib/models.functions";
+import { BLOCKED_ATTACHMENT, isReviewableAttachment, redactPrivateData } from "@/lib/privacy";
 import foxAsset from "@/assets/fox-mascot.asset.json";
 
 const suggestions = [
@@ -135,7 +136,7 @@ function AttachmentButton() {
   return (
     <PromptInputButton
       aria-label="Adjuntar archivo"
-      tooltip="Adjuntar imagen o PDF"
+      tooltip="Adjuntar PDF"
       onClick={() => attachments.openFileDialog()}
     >
       <Paperclip />
@@ -268,14 +269,9 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
       );
       throw new Error("Selected free model unavailable");
     }
-    if (
-      !availableModel.supportsImages &&
-      message.files.some((file) => file.mediaType.startsWith("image/"))
-    ) {
-      setError(
-        "Baidu ERNIE acepta texto, no imágenes. Elige un modelo gratuito con visión para enviar tus imágenes.",
-      );
-      throw new Error("Selected model does not accept images");
+    if (message.files.some((file) => !isReviewableAttachment(file))) {
+      setError(BLOCKED_ATTACHMENT);
+      throw new Error("Unreviewable attachment");
     }
     const user: UIMessage = {
       id: crypto.randomUUID(),
@@ -284,7 +280,6 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
     };
     const assistantId = crypto.randomUUID();
     const history = [...messages, user];
-    dispatch({ type: "append", message: user });
     setInput("");
     setError("");
     setStatus("submitted");
@@ -303,10 +298,12 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
           style,
           messages: history.map((item) => ({
             role: item.role,
-            text: item.parts
-              .filter((part) => part.type === "text")
-              .map((part) => part.text)
-              .join("\n"),
+            text: redactPrivateData(
+              item.parts
+                .filter((part) => part.type === "text")
+                .map((part) => part.text)
+                .join("\n"),
+            ),
             files: item.parts.filter((part) => part.type === "file"),
           })),
         }),
@@ -324,6 +321,7 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
       }
       if (!response.body)
         throw new Error("OpenRouter no devolvió una respuesta. Inténtalo de nuevo.");
+      dispatch({ type: "append", message: user });
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -688,9 +686,9 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
             )}
             <PromptInput
               onSubmit={sendMessage}
-              accept="image/*,application/pdf"
+              accept="application/pdf"
               multiple
-              onError={() => setError("Adjunta una imagen o un documento PDF.")}
+              onError={() => setError(BLOCKED_ATTACHMENT)}
             >
               <Attachments />
               <PromptInputTextarea
@@ -797,8 +795,15 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
                   cerrar. No se crea una cuenta ni se guarda un historial.
                 </p>
                 <p>
-                  Para responder, FoxAI envía tus mensajes y archivos adjuntos al servicio de
-                  inteligencia artificial. Evita compartir información sensible.
+                  Antes de enviar texto al modelo, FoxAI sustituye los correos, celulares y números
+                  de documento detectados por [DATO PRIVADO], también en el texto de PDF. El archivo
+                  original y su nombre no se envían al modelo. Se bloquean imágenes, otros formatos
+                  y PDF que no puedan revisarse completos, incluidos los que contienen imágenes.
+                </p>
+                <p>
+                  El filtro reconoce patrones y puede omitir datos escritos de formas inusuales.
+                  Evita compartir información sensible. El texto original permanece visible solo en
+                  tu conversación temporal; los PDF se revisan en el servidor de FoxAI.
                 </p>
                 <Button onClick={() => setModal(null)}>
                   Entendido

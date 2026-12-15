@@ -35,6 +35,22 @@ export const Route = createFileRoute("/api/chat")({
             { error: "No pude leer tu mensaje. Inténtalo otra vez." },
             { status: 400 },
           );
+        const { preparePrivateConversation, AttachmentPrivacyError } =
+          await import("@/lib/chat-privacy.server");
+        let conversation;
+        try {
+          conversation = await preparePrivateConversation(parsed.data.messages);
+        } catch (error) {
+          return Response.json(
+            {
+              error:
+                error instanceof AttachmentPrivacyError
+                  ? error.message
+                  : "No pude revisar tu pregunta. No se envió al modelo.",
+            },
+            { status: 400 },
+          );
+        }
         const apiKey = process.env["OPENROUTER_API_KEY"];
         if (!apiKey)
           return Response.json(
@@ -46,8 +62,7 @@ export const Route = createFileRoute("/api/chat")({
           );
         const { OpenRouter } = await import("@openrouter/sdk");
         const { OpenRouterError } = await import("@openrouter/sdk/models/errors");
-        const { loadFreeModels, extractPDFText, PDFReadError } =
-          await import("@/lib/openrouter.server");
+        const { loadFreeModels } = await import("@/lib/openrouter.server");
         const client = new OpenRouter({
           apiKey,
           appTitle: "FoxAI",
@@ -74,47 +89,12 @@ export const Route = createFileRoute("/api/chat")({
             },
             { status: 400 },
           );
-        if (
-          !selected.supportsImages &&
-          parsed.data.messages.some((message) =>
-            message.files?.some((file) => file.mediaType.startsWith("image/")),
-          )
-        )
-          return Response.json(
-            {
-              error:
-                "Este modelo solo acepta texto. Para conservar tus imágenes, elige un modelo gratuito con visión, como Gemma o Nemotron VL.",
-            },
-            { status: 400 },
-          );
         const encoder = new TextEncoder();
         const stream = new ReadableStream<Uint8Array>({
           async start(controller) {
             const emit = (event: object) =>
               controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
             try {
-              const conversation = await Promise.all(
-                parsed.data.messages.map(async (message) =>
-                  message.role === "assistant"
-                    ? { role: "assistant" as const, content: message.text }
-                    : {
-                        role: "user" as const,
-                        content: [
-                          { type: "text" as const, text: message.text },
-                          ...(await Promise.all(
-                            (message.files ?? []).map((file) =>
-                              file.mediaType.startsWith("image/")
-                                ? {
-                                    type: "image_url" as const,
-                                    imageUrl: { url: file.url, detail: "auto" as const },
-                                  }
-                                : extractPDFText(file.url, file.filename ?? "documento.pdf"),
-                            ),
-                          )),
-                        ],
-                      },
-                ),
-              );
               const result = await client.chat.send({
                 chatRequest: {
                   model: selected.id,
@@ -172,12 +152,9 @@ export const Route = createFileRoute("/api/chat")({
               // Never log SDK errors: they may contain credential-bearing request metadata.
               emit({
                 type: "error",
-                message:
-                  error instanceof PDFReadError
-                    ? error.message
-                    : openRouterErrorMessage(
-                        error instanceof OpenRouterError ? error.statusCode : undefined,
-                      ),
+                message: openRouterErrorMessage(
+                  error instanceof OpenRouterError ? error.statusCode : undefined,
+                ),
               });
             }
             controller.close();
