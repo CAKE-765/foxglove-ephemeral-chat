@@ -632,7 +632,7 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
                   className="h-8 min-w-0 max-w-full flex-1 border-0 bg-transparent text-xs shadow-none sm:max-w-sm [&>span]:truncate"
                 >
                   <SelectValue placeholder="Selecciona un modelo gratuito">
-                    {availableModel?.name ?? "Baidu ERNIE · no disponible"}
+                    {availableModel?.name ?? "Modelo seleccionado · no disponible"}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="max-w-[calc(100vw-32px)]">
@@ -665,7 +665,7 @@ export function FoxAssistant({ initialCatalog }: { initialCatalog: ModelCatalog 
             {(catalog.error || !availableModel) && (
               <p role="status" className="mb-2 text-xs text-destructive">
                 {catalog.error ??
-                  "Baidu ERNIE no está disponible como gratuito. Elige otro modelo o actualiza el catálogo."}
+                  "El modelo seleccionado no está disponible como gratuito. Elige otro de los modelos permitidos o actualiza el catálogo."}
               </p>
             )}
             {error && (

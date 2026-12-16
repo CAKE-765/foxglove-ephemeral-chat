@@ -34,6 +34,7 @@ use the editor.
 - Keep conversation state in an in-memory reducer only, with no thread routes or saved history; the selected chat mode is a single temporary session.
 - Stream AI responses from the same-origin `/api/chat` server route using the official OpenRouter SDK, adapting native events into NDJSON; secrets and model prompts stay server-side.
 - Fetch the live OpenRouter catalog through the official SDK and use the same free-model predicate for the selector and pre-inference validation; fail closed on catalog failures and prohibit paid routing or automatic model replacement.
+- Keep the permitted model IDs in the shared free-model predicate; a single allowlist prevents the selector and server validation from accepting different models.
 - Redact private-data patterns with the shared privacy filter and recheck the entire history server-side before inference; this prevents browser bypasses and later-turn leaks.
 - Review PDF attachments with edge-compatible unpdf, rejecting unreadable pages and image-bearing PDFs; send only filtered text without filenames or file bytes, since images cannot be reliably inspected.
 - Define brand styling and semantic colors centrally in `src/styles.css`; reusable tokens keep the interface consistent.

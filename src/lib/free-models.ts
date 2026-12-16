@@ -1,4 +1,9 @@
-export const PREFERRED_MODEL = "baidu/ernie-5.5-flash-preview:free";
+export const ALLOWED_MODEL_IDS = [
+  "liquid/lfm-3-1.7b:free",
+  "recursive/flint-v1.1:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+] as const;
+export const PREFERRED_MODEL: string = ALLOWED_MODEL_IDS[0];
 
 export type CatalogModel = {
   id: string;
@@ -16,6 +21,7 @@ function isZeroPrice(value: string) {
 
 export function isFreeTextChatModel(model: CatalogModel): boolean {
   return (
+    ALLOWED_MODEL_IDS.some((id) => id === model.id) &&
     model.id.endsWith(":free") &&
     isZeroPrice(model.pricing.prompt) &&
     isZeroPrice(model.pricing.completion) &&
